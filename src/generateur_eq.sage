@@ -5,13 +5,15 @@ def generer_equations_legendre(p, sequence_symboles):
     x = R.gens()
     
     r = F(0)
-    for k in range(2, p):
+    for k in range(2, 2000):
         if legendre_symbol(k, p) == -1:
             r = F(k)
             break
     
     if r == 0:
-        raise ValueError("No non-residue!")
+        r = F.gen()
+        while r.is_square():
+            r = r + 1
 
     equations = []
 
@@ -31,12 +33,19 @@ def generer_equations_legendre(p, sequence_symboles):
             eq = x[i+1]**2 - r*x[i]**2 - r
         
         elif b_curr == -1 and b_next == 1:
-            eq = x[i+1]**2 - (F(1)/r)*x[i]**2 - 1
+            eq = r*x[i+1]**2 - x[i]**2 - r
         
         equations.append(eq)
 
     field_eqs = []
-    for i in range(n):
-        field_eqs.append(x[i]**p - x[i])
+ 
+    try:
+        test_limite = x[0]**p
+
+        for i in range(n):
+            field_eqs.append(x[i]**p - x[i])
+    except OverflowError:
+        print(f"[*] INFO: p est trop grand (2^{p.nbits()}). Équations de corps ignorées pour éviter le crash.")
+        pass
     
     return equations + field_eqs, R
