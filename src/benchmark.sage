@@ -10,7 +10,7 @@ load("generateur_eq.sage")
 
 def generer_benchmark_n_final(bits_p_list=[12, 16], n_range=range(4, 11)):
     print("\n" + "="*50)
-    print("      LANCEMENT DU BENCHMARK QUANTITATIF")
+    print("      LANCEMENT DU BENCHMARK QUANTITATIF (CORRIGÉ)")
     print("="*50)
     
     plt.figure(figsize=(12, 7))
