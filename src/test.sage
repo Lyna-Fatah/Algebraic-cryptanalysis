@@ -5,7 +5,11 @@ def afficher_equations_simplifiees(equations, p):
     Affiche les équations en convertissant les grands coefficients modulaires
     en petits entiers signés (ex: p-1 devient -1).
     """
-    print(f"\n=== SYSTÈME SIMPLIFIÉ (Lisible pour humains) ===")
+    print(f"\n=== SYSTÈME SIMPLIFIÉ ===")
+
+    if not isinstance(p, (Integer, int)):
+        # On récupère la caractéristique du corps fini de l'anneau
+        p = equations[0].base_ring().characteristic()
     
     if not equations:
         print("Aucune équation.")
@@ -78,13 +82,64 @@ def generateur_b_i(p, K, l):
         sequence.append(symbole)
     return sequence
 
-# Exemple 1 de la page 4
+def resoudre_systeme(equations, R):
+    """
+    Calcule la base de Gröbner et extrait les solutions si possible.
+    """
+    print(f"[*] Calcul de la base de Gröbner pour {R.ngens()} variables...")
+    I = R.ideal(equations)
+    # Calcul de la base (msolve peut être utilisé ici par Sage en tâche de fond)
+    base = I.groebner_basis()
+    
+    try:
+        # Tente d'extraire les points si le système est de dimension 0
+        solutions = I.variety()
+        return solutions, base
+    except:
+        return None, base
 
-p_ex1 = 0xfffffffffffffffffffdd
-K_ex1 = 0x27aaa97c746c22e12d10
-l_ex1 = 5
-sequence_ex1 = generateur_b_i(p_ex1, K_ex1, l_ex1)
+def verification_solution_autonome(R, solutions, p, sequence, r):
+    F = GF(p)
+    inv_r = ~F(r)
+    
+    if not solutions:
+        print("[!] Aucune solution à vérifier.")
+        return False
 
-eq_ex1, R_ex1 = generer_equations_legendre(p_ex1, sequence_ex1)
-
-afficher_equations_simplifiees(eq_ex1, p_ex1)
+    for idx, sol in enumerate(solutions):
+        print(f"\n--- Analyse de la Solution n°{idx+1} ---")
+        
+        # ÉTAPE A : Extraire le K candidat à partir de x0
+        # On sait que x0^2 = r^{L_K(0)} * K (où L_K(0) est 0 si b0=1, 1 sinon)
+        x0_val = F(sol[R.gen(0)])
+        b0 = sequence[0]
+        
+        if b0 == 1:
+            K_candidat = (x0_val^2) % p
+        else:
+            K_candidat = (x0_val^2 * inv_r) % p
+            
+        print(f"[*] Clé potentielle extraite : {hex(K_candidat)}")
+        
+        # ÉTAPE B : Vérifier la cohérence de TOUS les autres x_i avec ce K
+        coherence_totale = True
+        for i in range(len(sequence)):
+            xi_val = F(sol[R.gen(i)])
+            bi = sequence[i]
+            
+            # Calcul de la valeur théorique que xi^2 devrait avoir pour ce K
+            if bi == 1:
+                attendu = F(K_candidat + i)
+            else:
+                attendu = F(r * (K_candidat + i))
+            
+            if xi_val^2 != attendu:
+                print(f"  [X] Incohérence à x{i}: attendu {attendu}, obtenu {xi_val^2}")
+                coherence_totale = False
+                break
+        
+        if coherence_totale:
+            print(f"  [V] SOLUTION COHÉRENTE : La clé retrouvée est {hex(K_candidat)}")
+            return True, K_candidat # On retourne la clé trouvée
+            
+    return False, None

@@ -78,16 +78,16 @@ def generer_equations_grobner(p, sequence_symboles):
         eq = 0
 
         if b_curr == 1 and b == 1:
-            eq = x[i]**2 - x[n-1]**2 + (n-i)
+            eq = x[i]**2 - x[n-1]**2 + (n-1-i)
         
         elif b_curr == -1 and b == -1:
-            eq = x[i]**2 - x[n-1]**2 + r*(n-i)
+            eq = x[i]**2 - x[n-1]**2 + r*(n-1-i)
         
         elif b_curr == 1 and b == -1:
-            eq = r*x[i]**2 - x[n-1]**2 + r*(n-i)
+            eq = r*x[i]**2 - x[n-1]**2 + r*(n-1-i)
         
         elif b_curr == -1 and b == 1:
-            eq = x[i]**2 - x[n-1]**2 + r*(n-i)
+            eq = x[i]**2 - x[n-1]**2 + r*(n-1-i)
         
         equations.append(eq)
 
