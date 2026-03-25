@@ -41,7 +41,7 @@ def generer_graphe_baisse_solutions():
             t_start = time.time()
             try:
                 # On calcule la base de Gröbner (msolve va très vite)
-                _ = I.groebner_basis(algorithm='msolve')
+                _ = I.groebner_basis()
                 
                 # On calcule la dimension, qui donne le nombre total de solutions du système
                 dim_totale = I.vector_space_dimension()

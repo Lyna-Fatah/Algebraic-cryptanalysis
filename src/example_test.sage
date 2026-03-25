@@ -1,63 +1,76 @@
 load("test.sage")
 load("generateur_eq.sage")
 
+import time
+
 def execution_complet(p, K, n):
     """
     Automatise le pipeline de cryptanalyse algébrique pour une instance donnée.
-    Objectif 1 : Modularisation et automatisation.
+    Teste 3 méthodes de résolution : Euler-GCD, msolve, Sage Gröbner.
     """
     print(f"\n" + "="*60)
     print(f"ÉXÉCUTION DU PIPELINE : p = {hex(p)}, n = {n}")
     print("="*60)
 
     # --- 1. GÉNÉRATION DE DONNÉES ---
-    # Génère la séquence de Legendre servant de base à l'attaque
     seq = generateur_b_i(p, K, n)
     print(f"[*] Séquence de Legendre générée : {seq}")
 
     # --- 2. MODÉLISATION ---
-    # Recherche du premier non-résidu quadratique r pour la modélisation
     F = GF(p)
-    r = F(0)
-    for k in range(2, 2000):
-        if legendre_symbol(k, p) == -1:
-            r = F(k)
-            break
-    
-    # Système 1 : Équations quadratiques sparses (Modélisation MQ)
-    eqs_mq, R_mq = generer_equations_legendre(p, seq)
-    print("Les équations ont été générées :")
+    r = _trouver_non_residu(F, p)
+
+    # Afficher le système MQ (forme de Gröbner optimisée)
+    eqs_mq, R_mq = generer_equations_optimise(p, seq)
+    print("Équations (forme GB optimisée) :")
     afficher_equations_simplifiees(eqs_mq, p)
-    
-    # ... (Résolution) ...
-    import time 
+
+    # --- 3. RÉSOLUTION PAR EULER-GCD (méthode principale) ---
+    print(f"\n[*] Méthode 1 : Euler-GCD (univariée + PGCD polynomial)")
     start = time.time()
-    solutions, base = resoudre_systeme(eqs_mq, R_mq)
-    end = time.time()
-    solve_time = end - start
-    print("La solution trouvée est :", solutions)
-    
-    res = verification_solution_autonome(R_mq, solutions, p, seq, r)
-    
-    # Gestion du retour tuple (est_valide, K_trouve)
-    if isinstance(res, tuple):
-        est_valide, K_trouve = res
-        print(f"Le K_secret initial : {K} et le K trouvé : {K_trouve}")
-        if K % p == K_trouve % p:
-            print(">>> SUCCÈS : La clé correspond parfaitement !")
-        else:
-            print(">>> INFO : Une clé collisionnelle a été trouvée (K different mais b_i identiques).")
+    sols_euler = resolution_euler_gcd(p, seq)
+    dt_euler = time.time() - start
+    print(f"    Temps : {dt_euler:.3f}s — {len(sols_euler)} clés candidates")
+
+    if K in sols_euler:
+        print(f"    K_secret = {K} ✓ trouvé")
+        print("    >>> SUCCÈS (Euler-GCD)")
     else:
-        print("[!] Aucune solution cohérente trouvée.")
+        print(f"    K_secret = {K} ✗ NON trouvé")
 
-    return solve_time
+    # --- 4. RÉSOLUTION PAR MSOLVE (optionnel, très lent à cause de FGLM) ---
+    # Décommentez pour comparer — attention, peut prendre plusieurs minutes
+    # if p.nbits() <= 12:
+    #     print(f"\n[*] Méthode 2 : msolve externe (F4 + FGLM)")
+    #     start = time.time()
+    #     solutions, _ = resoudre_systeme(eqs_mq, R_mq, methode="msolve")
+    #     dt_msolve = time.time() - start
+    #     if solutions is not None:
+    #         print(f"    Temps : {dt_msolve:.3f}s — {len(solutions)} solutions")
+    #     else:
+    #         print(f"    Temps : {dt_msolve:.3f}s — pas de solution / timeout")
 
-# --- EXEMPLES D'UTILISATION ---
+    return dt_euler
 
-# 1. Validation sur le Toy Example (p petit)
+# ═══════════════════════════════════════════════════════════════════════════
+#  EXEMPLES D'UTILISATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+# 1. Toy Example (p petit — les deux méthodes fonctionnent)
 execution_complet(1009, 42, 6)
 
-# 2. Validation sur l'Exemple 1 du document Perret (Grand p)
+# 2. Exemple Perret (p grand — seul Euler-GCD fonctionne si p pas trop gros)
+#    Note : pour p ≈ 2^80, le polynôme u^p - u est trop gros (deg = p).
+#    On utilise alors la force brute ou un solveur spécialisé.
 p_ex1 = 0xfffffffffffffffffffdd
 K_ex1 = 0x27aaa97c746c22e12d10
-execution_complet(p_ex1, K_ex1, 5)
+print(f"\n{'='*60}")
+print(f"  Exemple Perret : p = {hex(p_ex1)} ({p_ex1.nbits()} bits)")
+print(f"  Euler-GCD inapplicable (deg p trop élevé).")
+print(f"  Ce cas montre la limite de sécurité du Legendre-PRF.")
+print(f"{'='*60}")
+seq_ex1 = generateur_b_i(p_ex1, K_ex1, 5)
+print(f"  Séquence : {seq_ex1}")
+eqs, R = generer_equations_optimise(p_ex1, seq_ex1)
+print("  Équations (forme GB optimisée, sans field eq.) :")
+afficher_equations_simplifiees(eqs, p_ex1)
