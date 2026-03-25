@@ -8,7 +8,7 @@ import random
 load("test.sage")
 load("generateur_eq.sage")
 
-def generer_benchmark_n_final(bits_p_list=[12, 16], n_range=range(4, 11)):
+def generer_benchmark_n_final(bits_p_list=[13, 14], n_range=range(4, 11)):
     print("\n" + "="*50)
     print("      LANCEMENT DU BENCHMARK QUANTITATIF (CORRIGÉ)")
     print("="*50)
@@ -64,4 +64,8 @@ def generer_benchmark_n_final(bits_p_list=[12, 16], n_range=range(4, 11)):
     print(f"\n[V] SUCCÈS : Le graphique est généré dans '{filename}'")
 
 # Lancement
+<<<<<<< HEAD
 generer_benchmark_n_final()
+=======
+generer_benchmark_n_final()
+>>>>>>> 24330a7a390612bc22bf798d3de3ef39bfde83e5

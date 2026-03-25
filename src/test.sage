@@ -89,7 +89,7 @@ def resoudre_systeme(equations, R):
     print(f"[*] Calcul de la base de Gröbner pour {R.ngens()} variables...")
     I = R.ideal(equations)
     # Calcul de la base (msolve peut être utilisé ici par Sage en tâche de fond)
-    base = I.groebner_basis()
+    base = I.groebner_basis(algorithm='msolve')
     
     try:
         # Tente d'extraire les points si le système est de dimension 0
