@@ -1,3 +1,4 @@
 *.sage.py
 *.pyc
 .ipynb_checkpoints/
+msolve/

@@ -3,7 +3,6 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-# Assure-toi que ces fichiers sont bien chargés
 load("test.sage")
 load("generateur_eq.sage")
 
