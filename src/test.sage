@@ -82,17 +82,173 @@ def generateur_b_i(p, K, l):
         sequence.append(symbole)
     return sequence
 
-def resoudre_systeme(equations, R):
+def _appeler_msolve_externe(equations, R, timeout_sec=300):
+    """
+    Appelle le binaire msolve directement via la ligne de commande.
+    Nécessaire car Sage < 9.7 ne supporte pas algorithm='msolve'.
+
+    Retourne la sortie brute de msolve (str) ou None si échec.
+    Note : msolve écrit la parametrisation dans le fichier -o UNIQUEMENT
+    quand le calcul est terminé. On utilise -o dans /tmp pour fiabilité.
+    """
+    import subprocess, tempfile, os
+
+    p = R.base_ring().characteristic()
+    var_names = [str(v) for v in R.gens()]
+
+    # Utiliser /tmp pour les fichiers (chemin natif Linux, plus rapide)
+    infile = tempfile.mktemp(suffix='.ms', dir='/tmp')
+    outfile = infile + '.out'
+
+    with open(infile, 'w') as f_in:
+        f_in.write(','.join(var_names) + '\n')
+        f_in.write(str(p) + '\n')
+        for i, eq in enumerate(equations):
+            line = str(eq)
+            if i < len(equations) - 1:
+                line += ','
+            f_in.write(line + '\n')
+
+    try:
+        result = subprocess.run(
+            ['msolve', '-f', infile, '-o', outfile, '-v', '0'],
+            capture_output=True, text=True, timeout=timeout_sec
+        )
+        if result.returncode != 0:
+            print(f"[*] msolve erreur (code {result.returncode})")
+            return None
+        if os.path.exists(outfile) and os.path.getsize(outfile) > 0:
+            with open(outfile, 'r') as f_out:
+                return f_out.read().strip()
+        return None
+    except FileNotFoundError:
+        return None
+    except subprocess.TimeoutExpired:
+        print(f"[*] msolve timeout ({timeout_sec}s)")
+        return None
+    finally:
+        for f in (infile, outfile):
+            if os.path.exists(f):
+                os.unlink(f)
+
+
+def _parser_sortie_msolve(output_str, R):
+    """
+    Parse la sortie de msolve (paramétrisation rationnelle sur F_p)
+    et retourne une liste de dicts {var: val} compatible avec I.variety().
+
+    Format msolve (dim 0, F_p) :
+      [0, [p, nreal, ncomplex, [vars..., 'A'], [degs],
+           [1, [[deg_elim, [coeffs_elim]],
+                [deg_lc, [coeffs_lc]],
+                [[[deg_i, [coeffs_i]]] ...]
+           ]]]]
+    Le polynôme éliminant w(A) a pour racines les valeurs de la dernière variable.
+    Pour chaque racine a, x_i = param_i(a) / lc(a) mod p.
+    """
+    if output_str is None:
+        return None
+
+    # Cas sans solution
+    if output_str.strip().startswith('[-1]'):
+        return []
+
+    # Cas dimension > 0
+    if '-1,[]' in output_str:
+        return None
+
+    F = R.base_ring()
+    p = F.characteristic()
+    var_names = [str(v) for v in R.gens()]
+    n = len(var_names)
+
+    try:
+        # Retirer le ':' final si présent
+        s = output_str.rstrip().rstrip(':')
+        data = sage_eval(s)
+
+        if not isinstance(data, list) or data[0] != 0:
+            return None
+
+        info = data[1]
+        # info = [p, nreal, ncomplex, [vars..., 'A'], [degs], [1, [parametrisation]]]
+        param_block = info[5]  # [1, [...]]
+        parametrisation = param_block[1]
+
+        # parametrisation = [[deg_elim, coeffs], [deg_lc, coeffs], [[[deg, coeffs]]...]]
+        elim_deg, elim_coeffs = parametrisation[0]
+        lc_deg, lc_coeffs = parametrisation[1]
+        var_params = parametrisation[2]  # liste de [[deg, coeffs]] pour chaque variable
+
+        # Construire les polynômes dans F_p[A]
+        T = PolynomialRing(F, 'A')
+        A = T.gen()
+
+        def coeffs_to_poly(coeffs):
+            return T(coeffs)
+
+        w = coeffs_to_poly(elim_coeffs)    # polynôme éliminant
+        lc = coeffs_to_poly(lc_coeffs)     # dénominateur commun
+
+        param_polys = []
+        for vp in var_params:
+            _, c = vp[0]  # chaque élément est [deg, coeffs]
+            param_polys.append(coeffs_to_poly(c))
+
+        # Trouver les racines du polynôme éliminant
+        racines = w.roots(multiplicities=False)
+
+        solutions = []
+        for a in racines:
+            lc_val = lc(a)
+            if lc_val == 0:
+                continue
+            lc_inv = ~lc_val
+            sol = {}
+            for i in range(n):
+                sol[R.gen(i)] = F(param_polys[i](a) * lc_inv)
+            solutions.append(sol)
+
+        return solutions
+
+    except Exception as e:
+        print(f"[*] Erreur parsing msolve: {e}")
+        return None
+
+
+def resoudre_systeme(equations, R, methode="auto"):
     """
     Calcule la base de Gröbner et extrait les solutions si possible.
+
+    methode :
+      "auto"    — essaie msolve externe, puis Sage par défaut
+      "msolve"  — msolve externe uniquement
+      "sage"    — algorithme par défaut de Sage uniquement
     """
     print(f"[*] Calcul de la base de Gröbner pour {R.ngens()} variables...")
     I = R.ideal(equations)
-    # Calcul de la base (msolve peut être utilisé ici par Sage en tâche de fond)
-    base = I.groebner_basis(algorithm='msolve')
-    
+
+    # Tenter msolve externe
+    if methode in ("auto", "msolve"):
+        msolve_out = _appeler_msolve_externe(equations, R)
+        if msolve_out is not None:
+            print(f"[*] msolve externe : calcul terminé.")
+            solutions = _parser_sortie_msolve(msolve_out, R)
+            if solutions is not None:
+                print(f"[*] msolve : {len(solutions)} solution(s) trouvée(s).")
+                return solutions, None
+            else:
+                print(f"[*] msolve : parsing échoué, fallback Sage...")
+
+        if methode == "msolve":
+            print("[!] msolve indisponible ou échoué.")
+            return None, None
+
+    # Fallback : Gröbner par défaut de Sage
+    print("[*] Calcul via Sage (algorithme par défaut)...")
+    base = I.groebner_basis()
+
     try:
-        # Tente d'extraire les points si le système est de dimension 0
         solutions = I.variety()
         return solutions, base
     except:
